@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tool Quản Lý Nhập NPL - Realtime</title>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+
+    <!-- SheetJS -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #e8f5e9, #e3f2fd, #f3e5f5, #fff8e1);
+            background-size: 400% 400%;
+            animation: bgMove 15s ease infinite;
+            min-height: 100vh;
+            color: #333;
+            padding: 20px;
+        }
+
+        @keyframes bgMove {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .container { max-width: 100%; margin: 0 auto; }
+
+        h1 {
+            text-align: center;
+            font-size: 1.8rem;
+            margin-bottom: 8px;
+            background: linear-gradient(90deg, #1976D2, #43A047, #F57C00, #1976D2);
+            background-size: 300% auto;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: shimmer 4s linear infinite;
+        }
+
+        @keyframes shimmer {
+            0% { background-position: 0% center; }
+            100% { background-position: 300% center; }
+        }
+
+        /* ===== AUTH BAR ===== */
+        .auth-bar {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+
+        .auth-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 16px;
+            border-radius: 25px;
+            background: #fff;
+            border: 1px solid #e0e0e0;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+            font-size: 12px;
+        }
+
+        .auth-avatar {
+            width: 28px; height: 28px;
+            border-radius: 50%;
+            border: 2px solid #1976D2;
+            object-fit: cover;
+        }
+
+        .auth-name {
+            font-weight: 600;
+            color: #1976D2;
+            max-width: 180px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .auth-email {
+            color: #888;
+            font-size: 10px;
+        }
+
+        .auth-btn {
+            padding: 7px 18px;
+            border-radius: 25px;
+            border: 1px solid;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .auth-btn.login {
+            border-color: #1976D2;
+            background: linear-gradient(135deg, #e3f2fd, #bbdefb);
+            color: #1565C0;
+        }
+        .auth-btn.login:hover { background: linear-gradient(135deg, #bbdefb, #90caf9); }
+
+        .auth-btn.logout {
+            border-color: #e53935;
+            background: #ffebee;
+            color: #c62828;
+        }
+        .auth-btn.logout:hover { background: #ffcdd2; }
+
+        .google-icon {
+            width: 16px; height: 16px;
+        }
+
+        /* ===== LOGIN OVERLAY ===== */
+        .login-overlay {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: linear-gradient(135deg, #e8f5e9, #e3f2fd, #f3e5f5, #fff8e1);
+            background-size: 400% 400%;
+            animation: bgMove 15s ease infinite;
+            z-index: 5000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .login-overlay.hidden { display: none; }
+
+        .login-card {
+            background: #fff;
+            border-radius: 20px;
+            padding: 40px 36px;
+            text-align: center;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            max-width: 400px;
+            width: 90%;
+            animation: slideUp 0.5s ease;
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .login-card .login-icon { font-size: 56px; margin-bottom: 12px; }
+        .login-card h2 {
+            font-size: 1.4rem;
+            color: #1976D2;
+            margin-bottom: 6px;
+        }
+        .login-card p {
+            color: #888;
+            font-size: 13px;
+            margin-bottom: 24px;
+            line-height: 1.5;
+        }
+
+        .google-login-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 32px;
+            border: 2px solid #e0e0e0;
+            border-radius: 50px;
+            background: #fff;
+            color: #333;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        }
+
+        .google-login-btn:hover {
+            border-color: #1976D2;
+            box-shadow: 0 4px 16px rgba(25,118,210,0.15);
+            transform: translateY(-1px);
+        }
+
+        .google-login-btn img {
+            width: 22px; height: 22px;
+        }
+
+        /* ===== SYNC BAR ===== */
+        .sync-bar {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+
+        .sync-status {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            padding: 5px 14px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .sync-status.online { background: #e8f5e9; color: #2E7D32; border: 1px solid #a5d6a7; }
+        .sync-status.offline { background: #ffebee; color: #c62828; border: 1px solid #ef9a9a; }
+        .sync-status.syncing { background: #fff8e1; color: #f57f17; border: 1px solid #ffe082; }
+
+        .sync-dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .sync-dot.green { background: #4CAF50; animation: pulse 1.5s infinite; }
+        .sync-dot.red { background: #f44336; }
+        .sync-dot.yellow { background: #FFC107; animation: pulse 0.8s infinite; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        .online-users {
+            display: flex; align-items: center; gap: 5px;
+            padding: 5px 14px; border-radius: 20px;
+            font-size: 11px; font-weight: 600;
+            background: #e3f2fd; color: #1565C0;
+            border: 1px solid #90CAF9;
+        }
+
+        .share-link-btn {
+            padding: 5px 14px; border-radius: 20px;
+            border: 1px solid #CE93D8; background: #f3e5f5;
+            color: #7B1FA2; font-size: 11px; font-weight: 600;
+            cursor: pointer; transition: all 0.2s;
+        }
+        .share-link-btn:hover { background: #e1bee7; }
+
+        /* ===== UPLOAD ===== */
+        .upload-section {
+            display: flex; justify-content: center;
+            margin-bottom: 14px;
+        }
+
+        .upload-area {
+            position: relative;
+            background: #ffffff;
+            border: 2px dashed #90CAF9;
+            border-radius: 14px;
+            padding: 12px 28px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex; align-items: center; gap: 12px;
+            box-shadow: 0 3px 10px rgba(25, 118, 210, 0.06);
+        }
+
+        .upload-area:hover {
+            border-color: #1976D2; background: #f0f7ff;
+            transform: translateY(-1px);
+            box-shadow: 0 5px 18px rgba(25, 118, 210, 0.1);
+        }
+
+        .upload-area input[type="file"] {
+            position: absolute; top: 0; left: 0;
+            width: 100%; height: 100%;
+            opacity: 0; cursor: pointer;
+        }
+
+        .upload-icon { font-size: 24px; flex-shrink: 0; }
+        .upload-info { text-align: left; }
+        .upload-text { font-size: 12px; color: #666; }
+        .upload-text span { color: #1976D2; font-weight: 600; }
+        .upload-formats { display: flex; gap: 4px; margin-top: 3px; }
+
+        .format-badge {
+            background: #e3f2fd; border: 1px solid #BBDEFB;
+            color: #1565C0; padding: 1px 6px; border-radius: 10px;
+            font-size: 9px; font-weight: 600;
+        }
+
+        .upload-meta { text-align: right; flex-shrink: 0; }
+
+        .file-name {
+            color: #1976D2; font-size: 11px; font-weight: 600;
+            max-width: 220px; overflow: hidden;
+            text-overflow: ellipsis; white-space: nowrap;
+        }
+
+        .upload-time {
+            color: #43A047; font-size: 10px;
+            font-weight: 500; display: none; margin-top: 2px;
+        }
+        .upload-time.show { display: block; }
+
+        .upload-user {
+            color: #7B1FA2; font-size: 10px;
+            font-weight: 500; display: none; margin-top: 1px;
+        }
+        .upload-user.show { display: block; }
+
+        /* ===== FIREBASE ACTIONS ===== */
+        .firebase-actions {
+            display: flex; justify-content: center;
+            gap: 8px; margin-bottom: 16px; flex-wrap: wrap;
+        }
+
+        .fb-btn {
+            padding: 7px 18px; border-radius: 25px;
+            border: 1px solid; font-size: 11px; font-weight: 600;
+            cursor: pointer; transition: all 0.2s;
+            display: flex; align-items: center; gap: 5px;
+        }
+
+        .fb-btn.upload-fb { border-color: #43A047; background: #e8f5e9; color: #2E7D32; }
+        .fb-btn.upload-fb:hover { background: #c8e6c9; }
+        .fb-btn.load-fb { border-color: #1976D2; background: #e3f2fd; color: #1565C0; }
+        .fb-btn.load-fb:hover { background: #bbdefb; }
+        .fb-btn.clear-fb { border-color: #e53935; background: #ffebee; color: #c62828; }
+        .fb-btn.clear-fb:hover { background: #ffcdd2; }
+        .fb-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* ===== SEARCH ===== */
+        .search-section {
+            display: flex; justify-content: center;
+            align-items: center; gap: 10px; margin-bottom: 16px;
+        }
+
+        .search-label {
+            font-size: 14px; font-weight: 700;
+            color: #1976D2; white-space: nowrap;
+        }
+
+        .search-wrapper {
+            position: relative; width: 500px; max-width: 100%;
+        }
+
+        .search-wrapper input {
+            width: 100%; padding: 11px 16px 11px 42px;
+            border: 2px solid #BBDEFB; border-radius: 50px;
+            background: #fff; color: #333; font-size: 14px;
+            outline: none; transition: all 0.3s ease;
+            box-shadow: 0 2px 8px rgba(25, 118, 210, 0.04);
+        }
+
+        .search-wrapper input:focus {
+            border-color: #1976D2;
+            box-shadow: 0 0 15px rgba(25, 118, 210, 0.1);
+        }
+
+        .search-wrapper input::placeholder { color: #aaa; }
+
+        .search-wrapper .search-icon {
+            position: absolute; left: 14px; top: 50%;
+            transform: translateY(-50%);
+            font-size: 16px; color: #90CAF9;
+        }
+
+        /* ===== TABS ===== */
+        .tabs {
+            display: flex; justify-content: center;
+            gap: 8px; margin-bottom: 14px;
+        }
+
+        .tab-btn {
+            padding: 9px 22px; border: 2px solid #e0e0e0;
+            border-radius: 50px; background: #fff;
+            color: #888; font-size: 12px; font-weight: 600;
+            cursor: pointer; transition: all 0.3s ease;
+            text-transform: uppercase; letter-spacing: 0.8px;
+        }
+
+        .tab-btn.active {
+            border-color: #1976D2; color: #1976D2;
+            background: #e3f2fd;
+        }
+
+        .tab-btn:hover:not(.active) {
+            border-color: #bbb; color: #555; background: #fafafa;
+        }
+
+        /* ===== TABLE ===== */
+        .table-container {
+            background: #fff; border-radius: 14px;
+            border: 1px solid #e0e0e0;
+            overflow: hidden; margin-bottom: 16px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+        }
+
+        .table-scroll {
+            overflow-x: auto; max-height: 68vh; overflow-y: auto;
+        }
+
+        table { width: 100%; border-collapse: collapse; min-width: 1800px; }
+        .search-result-table table { min-width: 1200px; }
+
+        thead { position: sticky; top: 0; z-index: 10; }
+
+        thead th {
+            background: linear-gradient(135deg, #1565C0, #1976D2);
+            color: #fff; padding: 11px 10px; text-align: center;
+            font-size: 11px; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 0.5px;
+            border-bottom: 2px solid #0D47A1; white-space: nowrap;
+        }
+
+        .search-result-table thead th.col-mau {
+            background: linear-gradient(135deg, #7B1FA2, #9C27B0) !important;
+        }
+        .search-result-table thead th.col-chuyen {
+            background: linear-gradient(135deg, #E65100, #F57C00) !important;
+        }
+
+        tbody tr { transition: all 0.15s ease; }
+        tbody tr:nth-child(even) { background: #f8fbff; }
+        tbody tr:hover { background: #e3f2fd; }
+
+        tbody td {
+            padding: 8px 10px; text-align: center;
+            font-size: 12px; border-bottom: 1px solid #f0f0f0;
+            white-space: nowrap; color: #444;
+        }
+
+        tbody td.editable { cursor: pointer; position: relative; }
+        tbody td.editable:hover {
+            background: #fff9c4 !important;
+            outline: 2px solid #FFC107; outline-offset: -2px;
+        }
+
+        tbody td.editing { padding: 0; }
+        tbody td.editing input {
+            width: 100%; padding: 8px 10px;
+            border: 2px solid #1976D2; background: #fff;
+            font-size: 12px; text-align: center;
+            outline: none; color: #333;
+        }
+
+        .search-result-table tbody td.col-mau {
+            color: #9C27B0; font-weight: 600;
+            background: rgba(156, 39, 176, 0.05);
+        }
+        .search-result-table tbody td.col-chuyen {
+            color: #E65100; font-weight: 600;
+            background: rgba(255, 152, 0, 0.05);
+        }
+
+        .search-result-table tbody td.note-het {
+            background: #ffebee !important; color: #d32f2f !important;
+            font-weight: 700; border: 1px solid #ef9a9a;
+            animation: pulseRed 2s ease-in-out infinite;
+        }
+        @keyframes pulseRed {
+            0%, 100% { background: #ffebee; }
+            50% { background: #ffcdd2; }
+        }
+
+        .search-result-table tbody td.note-con {
+            background: #e8f5e9 !important; color: #2E7D32 !important;
+            font-weight: 700; border: 1px solid #a5d6a7;
+            animation: pulseGreen 2s ease-in-out infinite;
+        }
+        @keyframes pulseGreen {
+            0%, 100% { background: #e8f5e9; }
+            50% { background: #c8e6c9; }
+        }
+
+        /* ===== PAGINATION ===== */
+        .pagination {
+            display: flex; justify-content: center;
+            align-items: center; gap: 5px;
+            margin: 10px 0; flex-wrap: wrap;
+        }
+
+        .pagination button {
+            padding: 6px 12px; border: 1px solid #e0e0e0;
+            border-radius: 7px; background: #fff;
+            color: #666; cursor: pointer;
+            transition: all 0.2s ease; font-size: 12px;
+        }
+
+        .pagination button:hover:not(:disabled) {
+            border-color: #1976D2; color: #1976D2; background: #e3f2fd;
+        }
+
+        .pagination button.active {
+            background: #1976D2; color: #fff;
+            border-color: #1976D2; font-weight: bold;
+        }
+
+        .pagination button:disabled { opacity: 0.3; cursor: not-allowed; }
+        .page-info { color: #999; font-size: 11px; margin: 0 6px; }
+
+        .no-data { text-align: center; padding: 40px 20px; color: #bbb; }
+        .no-data .icon { font-size: 44px; margin-bottom: 8px; }
+        .no-data p { font-size: 13px; color: #999; }
+
+        .result-header {
+            display: flex; justify-content: space-between;
+            align-items: center; padding: 10px 16px;
+            background: linear-gradient(135deg, #e3f2fd, #f3e5f5);
+            border-bottom: 1px solid #e0e0e0;
+        }
+        .result-header h3 { color: #1976D2; font-size: 13px; }
+
+        .result-count {
+            background: #1976D2; color: #fff;
+            padding: 3px 12px; border-radius: 20px;
+            font-size: 11px; font-weight: bold;
+        }
+
+        .legend {
+            display: flex; justify-content: center;
+            gap: 14px; margin-bottom: 8px; flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex; align-items: center;
+            gap: 4px; font-size: 10px; color: #777;
+        }
+
+        .legend-color {
+            width: 12px; height: 12px;
+            border-radius: 3px; border: 1px solid #ddd;
+        }
+
+        .legend-color.purple { background: #E1BEE7; border-color: #CE93D8; }
+        .legend-color.orange { background: #FFE0B2; border-color: #FFCC80; }
+        .legend-color.red { background: #FFCDD2; border-color: #EF9A9A; }
+        .legend-color.green { background: #C8E6C9; border-color: #A5D6A7; }
+        .legend-color.yellow { background: #FFF9C4; border-color: #FFF176; }
+
+        /* ===== LOADING & TOAST ===== */
+        .loading-overlay {
+            display: none; position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.85); z-index: 1000;
+            justify-content: center; align-items: center;
+            flex-direction: column; gap: 12px;
+        }
+        .loading-overlay.show { display: flex; }
+
+        .spinner {
+            width: 40px; height: 40px;
+            border: 4px solid #e3f2fd; border-top-color: #1976D2;
+            border-radius: 50%; animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .loading-text { color: #1976D2; font-size: 14px; font-weight: 500; }
+
+        .toast {
+            position: fixed; top: 15px; right: 15px;
+            padding: 12px 20px; border-radius: 10px;
+            color: #fff; font-size: 13px; z-index: 2000;
+            transform: translateX(400px);
+            transition: transform 0.4s ease;
+            display: flex; align-items: center; gap: 8px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+            max-width: 400px;
+        }
+        .toast.show { transform: translateX(0); }
+        .toast.success { background: linear-gradient(135deg, #43A047, #66BB6A); }
+        .toast.error { background: linear-gradient(135deg, #e53935, #EF5350); }
+        .toast.info { background: linear-gradient(135deg, #1976D2, #42A5F5); }
+        .toast.warning { background: linear-gradient(135deg, #F57C00, #FFA726); }
+
+        .edit-indicator {
+            position: fixed; bottom: 20px; left: 50%;
+            transform: translateX(-50%);
+            background: #fff; border: 1px solid #e0e0e0;
+            border-radius: 12px; padding: 8px 18px;
+            font-size: 12px; color: #666;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+            display: none; z-index: 100;
+        }
+        .edit-indicator.show { display: flex; align-items: center; gap: 8px; }
+
+        .hidden { display: none !important; }
+
+        .table-scroll::-webkit-scrollbar { width: 7px; height: 7px; }
+        .table-scroll::-webkit-scrollbar-track { background: #f5f5f5; }
+        .table-scroll::-webkit-scrollbar-thumb { background: #BBDEFB; border-radius: 4px; }
+
+        .app-content { display: none; }
+        .app-content.show { display: block; }
+
+        @media (max-width: 768px) {
+            h1 { font-size: 1.2rem; }
+            .upload-area { flex-direction: column; padding: 10px 16px; gap: 6px; }
+            .upload-info { text-align: center; }
+            .search-wrapper { width: 100%; }
+            .search-section { flex-direction: column; }
+            .firebase-actions { gap: 5px; }
+            .fb-btn { padding: 5px 12px; font-size: 10px; }
+            .login-card { padding: 28px 20px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- LOGIN OVERLAY -->
+    <div class="login-overlay" id="loginOverlay">
+        <div class="login-card">
+            <div class="login-icon">📦</div>
+            <h2>Tool Quản Lý Nhập NPL</h2>
+            <p>Đăng nhập bằng tài khoản Google để sử dụng.<br>Dữ liệu đồng bộ realtime cho tất cả mọi người.</p>
+            <button class="google-login-btn" onclick="loginWithGoogle()">
+                <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" class="google-icon">
+                Đăng nhập với Google
+            </button>
+        </div>
+    </div>
+
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="spinner"></div>
+        <div class="loading-text" id="loadingText">Đang xử lý...</div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <div class="edit-indicator" id="editIndicator">
+        ✏️ <span id="editUser">Ai đó</span> đang chỉnh sửa dữ liệu...
+    </div>
+
+    <div class="container app-content" id="appContent">
+        <h1>📦 TOOL QUẢN LÝ NHẬP NPL - REALTIME</h1>
+
+        <!-- Auth Bar -->
+        <div class="auth-bar" id="authBar">
+            <div class="auth-info" id="authInfo">
+                <img class="auth-avatar" id="authAvatar" src="" alt="avatar">
+                <div>
+                    <div class="auth-name" id="authName"></div>
+                    <div class="auth-email" id="authEmail"></div>
+                </div>
+            </div>
+            <button class="auth-btn logout" onclick="logoutGoogle()">
+                🚪 Đăng xuất
+            </button>
+        </div>
+
+        <!-- Sync Status -->
+        <div class="sync-bar">
+            <div class="sync-status offline" id="syncStatus">
+                <span class="sync-dot red" id="syncDot"></span>
+                <span id="syncText">Đang kết nối...</span>
+            </div>
+            <div class="online-users">
+                👥 Online: <span id="onlineCount">0</span>
+            </div>
+            <button class="share-link-btn" onclick="copyShareLink()">
+                🔗 Copy link chia sẻ
+            </button>
+        </div>
+
+        <!-- Upload -->
+        <div class="upload-section">
+            <div class="upload-area" id="uploadArea">
+                <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsb,.csv" />
+                <div class="upload-icon">📁</div>
+                <div class="upload-info">
+                    <div class="upload-text">Kéo thả hoặc <span>chọn file</span></div>
+                    <div class="upload-formats">
+                        <span class="format-badge">.xlsx</span>
+                        <span class="format-badge">.xls</span>
+                        <span class="format-badge">.xlsb</span>
+                    </div>
+                </div>
+                <div class="upload-meta">
+                    <div class="file-name" id="fileName"></div>
+                    <div class="upload-time" id="uploadTime"></div>
+                    <div class="upload-user" id="uploadUser"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Firebase Actions -->
+        <div class="firebase-actions">
+            <button class="fb-btn upload-fb" id="btnUploadFB" onclick="uploadToFirebase()" disabled>
+                ☁️ Đẩy lên Firebase
+            </button>
+            <button class="fb-btn load-fb" onclick="loadFromFirebase()">
+                📥 Tải từ Firebase
+            </button>
+            <button class="fb-btn clear-fb" onclick="clearFirebase()">
+                🗑️ Xóa Firebase
+            </button>
+        </div>
+
+        <!-- Search -->
+        <div class="search-section">
+            <div class="search-label">🔍 Tìm kiếm</div>
+            <div class="search-wrapper">
+                <span class="search-icon">🔎</span>
+                <input type="text" id="searchInput" placeholder="Nhập từ khóa tìm kiếm... (Ctrl+F)" />
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+            <button class="tab-btn active" id="tabAll" onclick="switchTab('all')">📋 Toàn bộ dữ liệu</button>
+            <button class="tab-btn" id="tabSearch" onclick="switchTab('search')">🔍 Kết quả tìm kiếm</button>
+        </div>
+
+        <!-- Full Data -->
+        <div id="fullDataSection">
+            <div class="table-container">
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>NGÀY NHẬP</th><th>NGUỒN NHẬP</th><th>KYE NPL</th>
+                                <th>NHÀ CUNG CẤP</th><th>SỐ BILL</th><th>INVOICE</th>
+                                <th>TÊN NPL</th><th>MÀU NPL</th><th>SỐ CHUYẾN</th>
+                                <th>SL NHẬP VỀ</th><th>TỒN THAM KHẢO</th><th>SỐ CUỘN</th>
+                                <th>KHOANG</th><th>CTRL+V</th><th>LƯU KHO</th>
+                                <th>INNER/OUTER</th><th>KHO</th><th>KIỂU VẬN CHUYỂN</th>
+                                <th>SỬ DỤNG</th><th>NOTE</th><th>TỒN</th>
+                                <th>LOẠI B</th><th>TÊN NPL (2)</th><th>ĐƠN VỊ TÍNH</th>
+                            </tr>
+                        </thead>
+                        <tbody id="fullTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="pagination" id="fullPagination"></div>
+            <div class="no-data" id="noDataFull">
+                <div class="icon">📂</div>
+                <p>Chưa có dữ liệu. Tải file Excel hoặc nhấn "📥 Tải từ Firebase".</p>
+            </div>
+        </div>
+
+        <!-- Search Results -->
+        <div id="searchDataSection" class="hidden">
+            <div class="legend">
+                <div class="legend-item"><div class="legend-color purple"></div><span>MÀU NPL</span></div>
+                <div class="legend-item"><div class="legend-color orange"></div><span>SỐ CHUYẾN</span></div>
+                <div class="legend-item"><div class="legend-color red"></div><span>NOTE = "Hết"</span></div>
+                <div class="legend-item"><div class="legend-color green"></div><span>NOTE = "Còn"</span></div>
+                <div class="legend-item"><div class="legend-color yellow"></div><span>Click ô để sửa</span></div>
+            </div>
+            <div class="table-container search-result-table">
+                <div class="result-header">
+                    <h3>🔍 KẾT QUẢ TÌM KIẾM</h3>
+                    <span class="result-count" id="resultCount">0 kết quả</span>
+                </div>
+                <div class="table-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>SỐ BILL</th><th>TÊN NPL</th>
+                                <th class="col-mau">MÀU NPL</th>
+                                <th class="col-chuyen">SỐ CHUYẾN</th>
+                                <th>KHOANG</th><th>SỬ DỤNG</th><th>NOTE</th>
+                                <th>TỒN</th><th>LOẠI B</th>
+                                <th>TÊN NPL (2)</th><th>ĐƠN VỊ TÍNH</th>
+                            </tr>
+                        </thead>
+                        <tbody id="searchTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="pagination" id="searchPagination"></div>
+            <div class="no-data" id="noDataSearch">
+                <div class="icon">🔍</div>
+                <p>Nhập từ khóa để tìm kiếm.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ╔═══════════════════════════════════════════════════╗
+        // ║  🔥 FIREBASE CONFIG                               ║
+        // ╚═══════════════════════════════════════════════════╝
+        const firebaseConfig = {
+            apiKey: "AIzaSyB88AGnC6kM-Ty6uuRAsKpNFVzvQGOsvfY",
+            authDomain: "npl-management.firebaseapp.com",
+            databaseURL: "https://npl-management-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "npl-management",
+            storageBucket: "npl-management.firebasestorage.app",
+            messagingSenderId: "965313526454",
+            appId: "1:965313526454:web:6691ef2dea111c5dae0417"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        const auth = firebase.auth();
+        const DATA_REF = db.ref('npl_data');
+        const META_REF = db.ref('npl_meta');
+        const PRESENCE_REF = db.ref('presence');
+
+        let USER_ID = '';
+        let USER_NAME = '';
+        let USER_EMAIL = '';
+        let USER_PHOTO = '';
+        let currentUser = null;
+
+        // ============ GLOBAL ============
+        let allData = [];
+        let searchResults = [];
+        let currentTab = 'all';
+        const ROWS_PER_PAGE = 50;
+        let fullCurrentPage = 1;
+        let searchCurrentPage = 1;
+        let isConnected = false;
+
+        const SEARCH_COLUMNS = [4, 6, 7, 8, 12, 18, 19, 20, 21, 22, 23];
+
+        // ============ GOOGLE AUTH ============
+        function loginWithGoogle() {
+            const provider = new firebase.auth.GoogleAuthProvider();
+            auth.signInWithPopup(provider).catch(err => {
+                showToast('Lỗi đăng nhập: ' + err.message, 'error');
+            });
+        }
+
+        function logoutGoogle() {
+            if (!confirm('Bạn muốn đăng xuất?')) return;
+            // Remove presence before logout
+            if (USER_ID) {
+                PRESENCE_REF.child(USER_ID).remove();
+            }
+            auth.signOut().then(() => {
+                showToast('Đã đăng xuất!', 'info');
+            });
+        }
+
+        // Auth state listener
+        auth.onAuthStateChanged(user => {
+            if (user) {
+                currentUser = user;
+                USER_ID = user.uid;
+                USER_NAME = user.displayName || 'Unknown';
+                USER_EMAIL = user.email || '';
+                USER_PHOTO = user.photoURL || '';
+
+                // Update UI
+                document.getElementById('loginOverlay').classList.add('hidden');
+                document.getElementById('appContent').classList.add('show');
+
+                document.getElementById('authName').textContent = USER_NAME;
+                document.getElementById('authEmail').textContent = USER_EMAIL;
+                document.getElementById('authAvatar').src = USER_PHOTO || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(USER_NAME) + '&background=1976D2&color=fff&size=56';
+
+                // Setup after login
+                setupPresence();
+                setupRealtimeListener();
+                setupMetaListener();
+
+                // Auto-load
+                setTimeout(() => {
+                    if (isConnected && allData.length === 0) {
+                        loadFromFirebase();
+                    }
+                }, 1500);
+            } else {
+                currentUser = null;
+                document.getElementById('loginOverlay').classList.remove('hidden');
+                document.getElementById('appContent').classList.remove('show');
+                allData = [];
+            }
+        });
+
+        // ============ PRESENCE ============
+        function setupPresence() {
+            const connRef = db.ref('.info/connected');
+            const myRef = PRESENCE_REF.child(USER_ID);
+
+            connRef.on('value', snap => {
+                if (snap.val() === true) {
+                    isConnected = true;
+                    updateSync('online');
+                    myRef.set({
+                        name: USER_NAME,
+                        email: USER_EMAIL,
+                        photo: USER_PHOTO,
+                        time: firebase.database.ServerValue.TIMESTAMP
+                    });
+                    myRef.onDisconnect().remove();
+                } else {
+                    isConnected = false;
+                    updateSync('offline');
+                }
+            });
+
+            PRESENCE_REF.on('value', snap => {
+                const u = snap.val();
+                document.getElementById('onlineCount').textContent = u ? Object.keys(u).length : 0;
+            });
+        }
+
+        function updateSync(status) {
+            const el = document.getElementById('syncStatus');
+            const dot = document.getElementById('syncDot');
+            const txt = document.getElementById('syncText');
+            el.className = 'sync-status ' + status;
+            dot.className = 'sync-dot ' + (status === 'online' ? 'green' : status === 'offline' ? 'red' : 'yellow');
+            txt.textContent = status === 'online' ? 'Đã kết nối Firebase' : status === 'offline' ? 'Mất kết nối' : 'Đang đồng bộ...';
+        }
+
+        // ============ META LISTENER (Yêu cầu 1: Mọi người thấy thời gian tải file) ============
+        function setupMetaListener() {
+            META_REF.on('value', snap => {
+                const meta = snap.val();
+                if (meta) {
+                    // Hiển thị tên file cho tất cả
+                    if (meta.fileName) {
+                        document.getElementById('fileName').textContent = '📄 ' + meta.fileName;
+                    }
+                    // Hiển thị thời gian tải cho tất cả
+                    if (meta.lastUpdated) {
+                        const d = new Date(meta.lastUpdated);
+                        const el = document.getElementById('uploadTime');
+                        el.textContent = '⏰ ' + d.toLocaleString('vi-VN');
+                        el.classList.add('show');
+                    }
+                    // Hiển thị người tải cho tất cả
+                    if (meta.updatedBy) {
+                        const el = document.getElementById('uploadUser');
+                        el.textContent = '👤 ' + meta.updatedBy;
+                        el.classList.add('show');
+                    }
+                } else {
+                    document.getElementById('fileName').textContent = '';
+                    document.getElementById('uploadTime').classList.remove('show');
+                    document.getElementById('uploadUser').classList.remove('show');
+                }
+            });
+        }
+
+        // ============ FIREBASE OPERATIONS ============
+        // Yêu cầu 3: Tải file mới → xóa dữ liệu cũ trên Firebase → đẩy dữ liệu mới
+        async function uploadToFirebase() {
+            if (!allData.length) { showToast('Không có dữ liệu!', 'warning'); return; }
+            if (!confirm(`Đẩy ${allData.length} dòng lên Firebase?\nDữ liệu cũ sẽ bị XÓA và thay thế bằng file mới.`)) return;
+
+            showLoading(true, 'Đang xóa dữ liệu cũ trên Firebase...');
+            updateSync('syncing');
+
+            try {
+                // Bước 1: Xóa toàn bộ dữ liệu cũ
+                await DATA_REF.remove();
+                await META_REF.remove();
+
+                showLoading(true, 'Đang đẩy dữ liệu mới lên Firebase...');
+
+                // Bước 2: Đẩy dữ liệu mới lên theo chunk
+                const CHUNK = 500;
+                for (let i = 0; i < allData.length; i += CHUNK) {
+                    const chunk = {};
+                    const end = Math.min(i + CHUNK, allData.length);
+                    for (let j = i; j < end; j++) {
+                        chunk['row_' + String(j).padStart(6, '0')] = allData[j];
+                    }
+                    await DATA_REF.update(chunk);
+                    showLoading(true, `Đang đẩy... ${Math.min(end, allData.length)}/${allData.length}`);
+                }
+
+                // Bước 3: Cập nhật meta (tên file, thời gian, người tải) → realtime cho mọi người
+                const currentFileName = document.getElementById('fileName').textContent.replace('📄 ', '') || 'Unknown';
+                await META_REF.set({
+                    totalRows: allData.length,
+                    lastUpdated: firebase.database.ServerValue.TIMESTAMP,
+                    updatedBy: USER_NAME,
+                    updatedByEmail: USER_EMAIL,
+                    fileName: currentFileName
+                });
+
+                showLoading(false);
+                updateSync('online');
+                showToast(`✅ Đã xóa dữ liệu cũ & đẩy ${allData.length} dòng mới lên Firebase!`, 'success');
+            } catch (err) {
+                showLoading(false);
+                updateSync('online');
+                showToast('Lỗi: ' + err.message, 'error');
+            }
+        }
+
+        async function loadFromFirebase() {
+            showLoading(true, 'Đang tải từ Firebase...');
+            updateSync('syncing');
+
+            try {
+                const snap = await DATA_REF.once('value');
+                const data = snap.val();
+
+                if (!data) {
+                    showLoading(false);
+                    updateSync('online');
+                    showToast('Firebase chưa có dữ liệu! Hãy tải file Excel rồi nhấn "Đẩy lên Firebase".', 'info');
+                    return;
+                }
+
+                allData = Object.keys(data).sort().map(k => data[k]);
+
+                document.getElementById('noDataFull').classList.add('hidden');
+                document.getElementById('btnUploadFB').disabled = false;
+                fullCurrentPage = 1;
+                renderFullTable();
+                showLoading(false);
+                updateSync('online');
+                showToast(`✅ Đã tải ${allData.length} dòng từ Firebase!`, 'success');
+            } catch (err) {
+                showLoading(false);
+                updateSync('online');
+                showToast('Lỗi: ' + err.message, 'error');
+            }
+        }
+
+        async function clearFirebase() {
+            if (!confirm('⚠️ Xóa toàn bộ dữ liệu trên Firebase?\nHành động này không thể hoàn tác!')) return;
+            try {
+                showLoading(true, 'Đang xóa dữ liệu Firebase...');
+                await DATA_REF.remove();
+                await META_REF.remove();
+
+                // Reset local
+                allData = [];
+                searchResults = [];
+                fullCurrentPage = 1;
+                searchCurrentPage = 1;
+                renderFullTable();
+                renderSearchTable();
+                document.getElementById('noDataFull').classList.remove('hidden');
+                document.getElementById('btnUploadFB').disabled = true;
+
+                showLoading(false);
+                showToast('🗑️ Đã xóa toàn bộ dữ liệu Firebase!', 'success');
+            } catch (err) {
+                showLoading(false);
+                showToast('Lỗi: ' + err.message, 'error');
+            }
+        }
+
+        // ============ REALTIME LISTENER ============
+        function setupRealtimeListener() {
+            // Listen for individual cell changes
+            DATA_REF.on('child_changed', (snap) => {
+                const key = snap.key;
+                const idx = parseInt(key.replace('row_', ''));
+                if (!isNaN(idx) && idx < allData.length) {
+                    allData[idx] = snap.val();
+                    renderFullTable();
+                    if (searchResults.length) doSearch();
+
+                    const ind = document.getElementById('editIndicator');
+                    ind.classList.add('show');
+                    setTimeout(() => ind.classList.remove('show'), 3000);
+                }
+            });
+
+            // Listen for new data being added (when someone uploads new file)
+            DATA_REF.on('child_added', (snap) => {
+                // Only react if we already have data loaded (means someone else uploaded)
+                // We'll use a flag to avoid reacting to our own load
+            });
+
+            // Listen for complete data replacement (someone uploaded new file)
+            // We use META_REF changes to trigger reload
+            META_REF.on('child_changed', () => {
+                // Someone updated meta = new file uploaded, reload data
+                showToast('📢 Dữ liệu đã được cập nhật bởi người khác! Đang tải lại...', 'info');
+                setTimeout(() => loadFromFirebase(), 1000);
+            });
+        }
+
+        // ============ EDIT CELL ============
+        function makeEditable(td, rowIndex, colIndex) {
+            if (td.classList.contains('editing')) return;
+
+            const oldVal = allData[rowIndex] ? (allData[rowIndex][colIndex] || '') : '';
+            td.classList.add('editing');
+
+            const input = document.createElement('input');
+            input.value = oldVal;
+            td.innerHTML = '';
+            td.appendChild(input);
+            input.focus();
+            input.select();
+
+            const save = () => {
+                const newVal = input.value.trim();
+                td.classList.remove('editing');
+                td.textContent = newVal;
+
+                if (allData[rowIndex]) {
+                    allData[rowIndex][colIndex] = newVal;
+
+                    if (isConnected) {
+                        const key = 'row_' + String(rowIndex).padStart(6, '0');
+                        DATA_REF.child(key).set(allData[rowIndex])
+                            .then(() => showToast('✅ Đã lưu thay đổi!', 'success'))
+                            .catch(err => showToast('Lỗi lưu: ' + err.message, 'error'));
+                    }
+                }
+            };
+
+            input.addEventListener('blur', save);
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') input.blur();
+                if (e.key === 'Escape') { td.classList.remove('editing'); td.textContent = oldVal; }
+            });
+        }
+
+        // ============ FILE INPUT ============
+        let uploadedFileName = '';
+
+        document.getElementById('fileInput').addEventListener('change', function (e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const ext = file.name.split('.').pop().toLowerCase();
+            if (!['xlsx', 'xls', 'xlsb', 'csv'].includes(ext)) {
+                showToast('Định dạng không hỗ trợ!', 'error'); return;
+            }
+
+            uploadedFileName = file.name;
+            document.getElementById('fileName').textContent = '📄 ' + file.name;
+
+            showLoading(true, `Đang đọc .${ext.toUpperCase()}...`);
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const wb = XLSX.read(data, { type: 'array', cellDates: true, cellNF: true, cellText: true });
+
+                    let sn = findSheet(wb.SheetNames);
+                    if (!sn) { showLoading(false); showToast(`Không tìm thấy sheet "Nhập-NPL"!`, 'error'); return; }
+
+                    const json = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', raw: false, dateNF: 'dd/mm/yyyy' });
+                    if (json.length < 2) { showLoading(false); showToast('Không có dữ liệu!', 'error'); return; }
+
+                    let hri = findHeaderRow(json);
+                    let cmap = hri >= 0 ? buildColumnMap(json[hri]) : {};
+
+                    allData = [];
+                    for (let i = (hri >= 0 ? hri + 1 : 1); i < json.length; i++) {
+                        const row = json[i];
+                        if (!row || !row.some(c => c !== '' && c != null)) continue;
+                        let pr = [];
+                        if (Object.keys(cmap).length >= 3) {
+                            for (let j = 0; j < 24; j++) {
+                                const ci = cmap[j];
+                                pr.push(fmtVal((ci !== undefined && ci < row.length) ? row[ci] : '', j));
+                            }
+                        } else {
+                            for (let j = 0; j < 24; j++) pr.push(fmtVal(j < row.length ? row[j] : '', j));
+                        }
+                        allData.push(pr);
+                    }
+
+                    document.getElementById('noDataFull').classList.add('hidden');
+                    document.getElementById('btnUploadFB').disabled = false;
+                    fullCurrentPage = 1;
+                    renderFullTable();
+                    showLoading(false);
+                    showToast(`✅ Đã tải ${allData.length} dòng từ "${sn}". Nhấn "☁️ Đẩy lên Firebase" để đồng bộ.`, 'success');
+                } catch (err) {
+                    showLoading(false);
+                    showToast('Lỗi: ' + err.message, 'error');
+                }
+            };
+            reader.onerror = () => { showLoading(false); showToast('Lỗi đọc file!', 'error'); };
+            reader.readAsArrayBuffer(file);
+        });
+
+        // ============ HELPERS ============
+        function findSheet(names) {
+            for (let n of names) if (n.trim() === 'Nhập-NPL') return n;
+            for (let n of names) if (n.trim().toLowerCase() === 'nhập-npl') return n;
+            for (let n of names) {
+                const x = n.trim().toLowerCase().replace(/\s+/g, '').replace(/[–—]/g, '-');
+                if (['nhập-npl','nhap-npl','nhậpnpl','nhapnpl'].includes(x)) return n;
+            }
+            for (let n of names) {
+                const x = n.trim().toLowerCase();
+                if ((x.includes('nhập') || x.includes('nhap')) && x.includes('npl')) return n;
+            }
+            return null;
+        }
+
+        function findHeaderRow(data) {
+            const kw = ['NGÀY','NHẬP','NPL','BILL','INVOICE','TÊN','MÀU','KHO','TỒN','NHÀ CUNG'];
+            for (let i = 0; i < Math.min(15, data.length); i++) {
+                const row = data[i];
+                if (!row || row.length < 3) continue;
+                const txt = row.map(c => String(c || '').toUpperCase()).join(' ');
+                if (kw.filter(k => txt.includes(k)).length >= 3) return i;
+            }
+            return 0;
+        }
+
+        function buildColumnMap(hr) {
+            let map = {}, headers = hr.map(h => String(h || '').trim().toUpperCase());
+            const P = [
+                [/NGÀY\s*NHẬP/i,/NGAY\s*NHAP/i],[/NGUỒN\s*NHẬP/i,/NGUON\s*NHAP/i],
+                [/KYE\s*NPL/i,/KEY\s*NPL/i],[/NHÀ\s*CUNG/i,/NHA\s*CUNG/i,/NCC/i],
+                [/SỐ\s*BILL/i,/SO\s*BILL/i],[/INVOICE/i],
+                [/TÊN\s*NPL/i,/TEN\s*NPL/i],[/MÀU\s*NPL/i,/MAU\s*NPL/i],
+                [/SỐ\s*CHUYẾN/i,/SO\s*CHUYEN/i],[/SL\s*NHẬP/i],
+                [/TỒN\s*THAM/i],[/SỐ\s*CUỘN/i,/SO\s*CUON/i],
+                [/KHOANG/i],[/CTRL/i],[/LƯU\s*KHO/i,/LUU\s*KHO/i],
+                [/INNER/i,/OUTER/i],[/^KHO$/i],
+                [/KIỂU\s*VẬN/i,/VẬN\s*CHUYỂN/i],[/SỬ\s*DỤNG/i,/SU\s*DUNG/i],
+                [/NOTE/i,/GHI\s*CHÚ/i],[/^TỒN$/i,/^TON$/i],
+                [/LOẠI\s*B/i],[/TÊN\s*NPL/i,/TEN\s*NPL/i],
+                [/ĐƠN\s*VỊ/i,/DON\s*VI/i,/ĐVT/i,/ĐỢN\s*VỊ/i]
+            ];
+            let used = new Set();
+            for (let p = 0; p < P.length; p++) {
+                if (p in map) continue;
+                for (let c = 0; c < headers.length; c++) {
+                    if (used.has(c) || !headers[c]) continue;
+                    for (let pat of P[p]) {
+                        if (pat.test(headers[c])) {
+                            if (p === 22 && map[6] === c) continue;
+                            map[p] = c; used.add(c); break;
+                        }
+                    }
+                    if (p in map) break;
+                }
+            }
+            if (!(22 in map) && (6 in map)) {
+                for (let c = 0; c < headers.length; c++) {
+                    if (used.has(c)) continue;
+                    if (/TÊN\s*NPL/i.test(headers[c])) { map[22] = c; used.add(c); break; }
+                }
+            }
+            return map;
+        }
+
+        function fmtVal(val) {
+            if (val == null || val === '') return '';
+            if (val instanceof Date) {
+                if (isNaN(val.getTime())) return String(val);
+                return `${String(val.getDate()).padStart(2,'0')}/${String(val.getMonth()+1).padStart(2,'0')}/${val.getFullYear()}`;
+            }
+            return String(val).trim();
+        }
+
+        function isHet(v) { if (!v) return false; const x = String(v).trim().toLowerCase(); return x==='hết'||x==='het'||x==='hêt'||x==='hét'; }
+        function isCon(v) { if (!v) return false; const x = String(v).trim().toLowerCase(); return x==='còn'||x==='con'||x==='cón'; }
+
+        // ============ RENDER ============
+        function renderFullTable() {
+            const tb = document.getElementById('fullTableBody');
+            const tot = Math.ceil(allData.length / ROWS_PER_PAGE);
+            const s = (fullCurrentPage - 1) * ROWS_PER_PAGE;
+            const e = Math.min(s + ROWS_PER_PAGE, allData.length);
+            let h = '';
+            for (let i = s; i < e; i++) {
+                h += '<tr>';
+                h += `<td>${i+1}</td>`;
+                if (allData[i]) {
+                    allData[i].forEach((c, ci) => {
+                        h += `<td class="editable" onclick="makeEditable(this,${i},${ci})">${esc(c)}</td>`;
+                    });
+                }
+                h += '</tr>';
+            }
+            tb.innerHTML = h;
+            document.getElementById('noDataFull').classList.toggle('hidden', allData.length > 0);
+            renderPag('fullPagination', fullCurrentPage, tot, p => {
+                fullCurrentPage = p; renderFullTable();
+                document.querySelector('#fullDataSection .table-scroll').scrollTop = 0;
+            });
+        }
+
+        function renderSearchTable() {
+            const tb = document.getElementById('searchTableBody');
+            const tot = Math.ceil(searchResults.length / ROWS_PER_PAGE);
+            const s = (searchCurrentPage - 1) * ROWS_PER_PAGE;
+            const e = Math.min(s + ROWS_PER_PAGE, searchResults.length);
+            let h = '';
+            for (let i = s; i < e; i++) {
+                const row = searchResults[i];
+                const ri = row._originalIndex;
+                h += '<tr>';
+                h += `<td>${i+1}</td>`;
+                SEARCH_COLUMNS.forEach((ci, si) => {
+                    const val = row[ci] || '';
+                    let cls = 'editable';
+                    if (si === 2) cls += ' col-mau';
+                    else if (si === 3) cls += ' col-chuyen';
+                    else if (si === 6) { if (isHet(val)) cls += ' note-het'; else if (isCon(val)) cls += ' note-con'; }
+                    h += `<td class="${cls}" onclick="makeEditable(this,${ri},${ci})">${esc(val)}</td>`;
+                });
+                h += '</tr>';
+            }
+            tb.innerHTML = h;
+            document.getElementById('resultCount').textContent = searchResults.length + ' kết quả';
+            const nd = document.getElementById('noDataSearch');
+            if (!searchResults.length) {
+                const hasKw = document.getElementById('searchInput').value.trim() !== '';
+                nd.innerHTML = hasKw ? '<div class="icon">😕</div><p>Không tìm thấy.</p>' : '<div class="icon">🔍</div><p>Nhập từ khóa để tìm.</p>';
+                nd.classList.remove('hidden');
+            } else nd.classList.add('hidden');
+            renderPag('searchPagination', searchCurrentPage, tot, p => { searchCurrentPage = p; renderSearchTable(); });
+        }
+
+        function renderPag(id, cur, tot, cb) {
+            const el = document.getElementById(id);
+            if (tot <= 1) { el.innerHTML = ''; return; }
+            let h = '';
+            h += `<button ${cur===1?'disabled':''} data-page="1">⟪</button>`;
+            h += `<button ${cur===1?'disabled':''} data-page="${cur-1}">⟨</button>`;
+            let sp = Math.max(1,cur-2), ep = Math.min(tot,cur+2);
+            if (sp > 1) { h += `<button data-page="1">1</button>`; if (sp > 2) h += `<span class="page-info">...</span>`; }
+            for (let i = sp; i <= ep; i++) h += `<button class="${i===cur?'active':''}" data-page="${i}">${i}</button>`;
+            if (ep < tot) { if (ep < tot-1) h += `<span class="page-info">...</span>`; h += `<button data-page="${tot}">${tot}</button>`; }
+            h += `<button ${cur===tot?'disabled':''} data-page="${cur+1}">⟩</button>`;
+            h += `<button ${cur===tot?'disabled':''} data-page="${tot}">⟫</button>`;
+            h += `<span class="page-info">Trang ${cur}/${tot}</span>`;
+            el.innerHTML = h;
+            el.querySelectorAll('button[data-page]').forEach(b => {
+                b.addEventListener('click', function() { const p = parseInt(this.dataset.page); if (p>=1&&p<=tot) cb(p); });
+            });
+        }
+
+        // ============ SEARCH ============
+        let sT;
+        document.getElementById('searchInput').addEventListener('input', function() {
+            clearTimeout(sT); sT = setTimeout(doSearch, 300);
+        });
+
+        function doSearch() {
+            const kw = document.getElementById('searchInput').value.trim().toLowerCase();
+            if (!kw) { searchResults = []; searchCurrentPage = 1; renderSearchTable(); return; }
+            searchResults = [];
+            allData.forEach((r, idx) => {
+                if (r && r.some(c => String(c).toLowerCase().includes(kw))) {
+                    const row = [...r];
+                    row._originalIndex = idx;
+                    searchResults.push(row);
+                }
+            });
+            searchCurrentPage = 1;
+            renderSearchTable();
+            if (searchResults.length > 0) switchTab('search');
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            document.getElementById('tabAll').classList.toggle('active', tab === 'all');
+            document.getElementById('tabSearch').classList.toggle('active', tab === 'search');
+            document.getElementById('fullDataSection').classList.toggle('hidden', tab !== 'all');
+            document.getElementById('searchDataSection').classList.toggle('hidden', tab !== 'search');
+        }
+
+        function copyShareLink() {
+            const url = window.location.href;
+            navigator.clipboard.writeText(url).then(() => {
+                showToast('🔗 Đã copy link! Gửi cho mọi người cùng xem & sửa.', 'success');
+            }).catch(() => { prompt('Copy link này:', url); });
+        }
+
+        function esc(s) { if (!s) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+        function showLoading(show, text) {
+            document.getElementById('loadingOverlay').classList.toggle('show', show);
+            if (text) document.getElementById('loadingText').textContent = text;
+        }
+
+        function showToast(msg, type='info') {
+            const t = document.getElementById('toast');
+            const ic = {success:'✅',error:'❌',info:'ℹ️',warning:'⚠️'};
+            t.className = `toast ${type}`; t.innerHTML = `${ic[type]||''} ${msg}`;
+            t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 5000);
+        }
+
+        // Drag & Drop
+        const ua = document.getElementById('uploadArea');
+        ua.addEventListener('dragover', e => { e.preventDefault(); ua.style.borderColor='#1976D2'; ua.style.background='#e3f2fd'; });
+        ua.addEventListener('dragleave', e => { e.preventDefault(); ua.style.borderColor='#90CAF9'; ua.style.background='#fff'; });
+        ua.addEventListener('drop', e => {
+            e.preventDefault(); ua.style.borderColor='#90CAF9'; ua.style.background='#fff';
+            if (e.dataTransfer.files.length) {
+                const dt = new DataTransfer(); dt.items.add(e.dataTransfer.files[0]);
+                document.getElementById('fileInput').files = dt.files;
+                document.getElementById('fileInput').dispatchEvent(new Event('change'));
+            }
+        });
+
+        document.addEventListener('keydown', e => {
+            if (e.ctrlKey && e.key === 'f') { e.preventDefault(); document.getElementById('searchInput').focus(); }
+        });
+    </script>
+</body>
+</html>
